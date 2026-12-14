@@ -1,92 +1,96 @@
-        st.rerun()
-with reset_col:
-    if st.button("Reset courses", use_container_width=True):
-        st.session_state.courses = []
-        st.rerun()
+import streamlit as st
 
-st.divider()
-
-if st.button("🧮 Calculate GPA & CGPA", type="primary", use_container_width=True):
-    if not st.session_state.courses:
-        st.error("Please add at least one course.")
-    elif previous_credits > 0 and previous_cgpa == 0:
-        st.error("Enter your previous CGPA, or set previous credit hours to 0.")
-    else:
-        semester_credits = sum(c["credits"] for c in st.session_state.courses)
-        semester_quality_points = sum(
-            c["credits"] * grade_scale[c["grade"]]
-            for c in st.session_state.courses
-        )
-
-        semester_gpa = (
-            semester_quality_points / semester_credits
-            if semester_credits > 0 else 0.0
-        )
-
-        total_credits = previous_credits + semester_credits
-        total_quality_points = (
-            previous_cgpa * previous_credits + semester_quality_points
-        )
-        cumulative_cgpa = (
-            total_quality_points / total_credits
-            if total_credits > 0 else 0.0
-        )
-
-        st.session_state.results = {
-            "semester_credits": semester_credits,
-            "semester_quality_points": semester_quality_points,
-            "semester_gpa": semester_gpa,
-            "total_credits": total_credits,
-            "cumulative_cgpa": cumulative_cgpa,
-        }
-
-if "results" in st.session_state:
-    result = st.session_state.results
-
-    st.subheader("📊 Your results")
-    metric1, metric2, metric3, metric4 = st.columns(4)
-    metric1.metric("Semester GPA", f"{result['semester_gpa']:.2f} / 4.00")
-    metric2.metric("Overall CGPA", f"{result['cumulative_cgpa']:.2f} / 4.00")
-    metric3.metric("Semester credits", f"{result['semester_credits']:g}")
-    metric4.metric("Total credits", f"{result['total_credits']:g}")
-
-    st.progress(min(max(result["cumulative_cgpa"] / 4.0, 0.0), 1.0))
-    st.caption(
-        f"Semester quality points: {result['semester_quality_points']:.2f}"
-    )
-
-    st.markdown("#### Course-wise breakdown")
-    table_rows = []
-    for course in st.session_state.courses:
-        grade_points = grade_scale[course["grade"]]
-        table_rows.append({
-            "Course": course["name"],
-            "Credit hours": course["credits"],
-            "Grade": course["grade"],
-            "Grade points": f"{grade_points:.2f}",
-            "Quality points": f"{course['credits'] * grade_points:.2f}",
-        })
-    st.dataframe(table_rows, use_container_width=True, hide_index=True)
-
-    st.markdown("#### 📘 Result summary")
-    if result["cumulative_cgpa"] >= 3.5:
-        st.success("Strong academic result. Keep maintaining your study routine.")
-    elif result["cumulative_cgpa"] >= 3.0:
-        st.info("Good progress. Consistent preparation can help improve your CGPA.")
-    elif result["cumulative_cgpa"] >= 2.0:
-        st.info("You are making progress. Focus on courses with lower grades.")
-    else:
-        st.warning("Review your course performance and consult your academic advisor.")
-
-    st.write(
-        f"**Student:** {student_name or 'Not provided'}  \n"
-        f"**Roll number:** {roll_number or 'Not provided'}  \n"
-        f"**Program:** {program or 'Not provided'}"
-    )
-
-st.divider()
-st.caption(
-    "This calculator works locally and does not use Groq, an API key, or an AI service. "
-    "Results depend on the grade-point scale entered. Verify official results and "
-    "university grading rules with FUUAST."
+st.set_page_config(
+    page_title="FUUAST CGPA Calculator",
+    page_icon="🎓",
+    layout="wide",
 )
+
+# Editable starter scale. Confirm the official scale with FUUAST.
+DEFAULT_SCALE = {
+    "A": 4.00,
+    "B+": 3.50,
+    "B": 3.00,
+    "C+": 2.50,
+    "C": 2.00,
+    "D": 1.50,
+    "F": 0.00,
+}
+st.markdown(
+    """
+    <style>
+    .stApp {background-color: #f7f9fc;}
+    .hero {
+        padding: 1.5rem 1.7rem;
+        border-radius: 16px;
+        background: linear-gradient(120deg, #063b32, #087f5b);
+        color: white;
+        margin-bottom: 1.2rem;
+    }
+    .hero h1 {color: white; margin: 0 0 .35rem 0;}
+    .hero p {color: #e7fff5; margin: 0;}
+    div[data-testid="stMetric"] {
+        background: white;
+        border: 1px solid #e7edf2;
+        padding: 14px;
+        border-radius: 12px;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="hero">
+      <h1>🎓 FUUAST CGPA Calculator</h1>
+      <p>Calculate semester GPA and cumulative CGPA — no API key or internet-based AI required.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+with st.sidebar:
+    st.header("⚙️ Grading scale")
+    st.caption("Edit grade points to match your department's official grading policy.")
+    st.warning(
+        "These are starter values, not verified official FUUAST grading rules. "
+        "Confirm the current scale with your department."
+    )
+    grade_scale = {}
+    for grade, points in DEFAULT_SCALE.items():
+        grade_scale[grade] = st.number_input(
+            f"{grade} grade points",
+            min_value=0.0,
+            max_value=4.0,
+            value=float(points),
+            step=0.1,
+            key=f"scale_{grade}",
+        )
+
+st.subheader("1. Student information")
+name_col, roll_col, program_col = st.columns(3)
+with name_col:
+    student_name = st.text_input("Student name (optional)")
+with roll_col:
+    roll_number = st.text_input("Roll number (optional)")
+with program_col:
+    program = st.text_input("Degree / department", placeholder="e.g. BS Computer Science")
+
+st.subheader("2. Previous academic record")
+prev_col1, prev_col2 = st.columns(2)
+with prev_col1:
+    previous_cgpa = st.number_input(
+        "Previous CGPA",
+        min_value=0.0,
+        max_value=4.0,
+        value=0.0,
+        step=0.01,
+        help="For a first semester, leave this at 0.",
+    )
+with prev_col2:
+    previous_credits = st.number_input(
+        "Previously completed credit hours",
+        min_value=0.0,
+        max_value=300.0,
+        value=0.0,
